@@ -1087,8 +1087,28 @@
     if (!metrics || !metrics.digitCell) return text;
     return text.replace(/[0-9]/g, function (digit) { return '<span class="clock-digit">' + digit + '</span>'; });
   }
+  var BTC_URL = 'https://api.coinbase.com/v2/prices/BTC-AUD/spot', BTC_EVERY = 300000, btcPrice = null, btcAt = 0, btcBusy = false;
+  function btcText() {
+    return btcPrice === null ? '' : 'BTC A$' + String(Math.round(btcPrice)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  function fetchBtc() {
+    if (btcBusy || (btcAt && Date.now() - btcAt < BTC_EVERY)) return;
+    btcBusy = true;
+    var x = new XMLHttpRequest();
+    x.open('GET', BTC_URL, true); x.timeout = 10000;
+    x.onload = function () {
+      btcBusy = false;
+      try {
+        var v = parseFloat(JSON.parse(x.responseText).data.amount);
+        if (v > 0) { btcPrice = v; btcAt = Date.now(); if (top().id === 'home') renderCaption(top(), homeState(top())); }
+      } catch (e) {}
+    };
+    x.onerror = x.ontimeout = function () { btcBusy = false; };
+    x.send();
+  }
   function renderCaption(t, hs) {
     var html = '<span class="clock">' + clockHtml() + '</span>';
+    if (btcText()) html += '<span class="cap-line btc-price">' + btcText() + '</span>';
     if (S.c.apps !== 'icons' && hs.items[hs.i] && (S.c.layout === 'list' ? photoLabel(hs.items[hs.i].id, false).size < 88 || photoLabel(hs.items[hs.i].id, false).ellipsis : hs.zone === 'apps' && reducedDockLabel(hs.items[hs.i].id))) html += '<span class="cap-line full-name">' + esc(app(hs.items[hs.i].id).name) + '</span>';
     setHTML(caption, html);
   }
@@ -1792,6 +1812,7 @@
   function updateClock() {
     clearTimeout(clockTimer);
     if (document.hidden) return;
+    fetchBtc();
     if (top().id === 'home' || isSettingsDetail(top())) renderCaption(top(), homeState(top()));
     clockTimer = setTimeout(updateClock, 60000 - (Date.now() % 60000) + 30);
   }
